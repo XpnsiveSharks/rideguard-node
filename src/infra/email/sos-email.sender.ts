@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import type { Transporter } from 'nodemailer';
 import nodemailer from 'nodemailer';
 import type { SosLocation } from '@/modules/sos/sos.types';
+import {
+  buildSosEmailHtml,
+  getRideGuardLogoAttachments,
+} from '@/infra/mail/email-templates';
 
 export const SOS_EMAIL_SENDER = Symbol('SOS_EMAIL_SENDER');
 
@@ -29,20 +33,44 @@ export class NodemailerSosEmailSender implements SosEmailSender {
   }
 
   async sendStart(input: Parameters<SosEmailSender['sendStart']>[0]): Promise<void> {
-    await this.send(input.to, `RideGuard SOS - ${input.requesterName}`, composeEmail(input.requesterName, input.location, `SOS raised at ${input.createdAt}.`));
+    const event = `SOS raised at ${input.createdAt}.`;
+    await this.send(
+      input.to,
+      `RideGuard SOS - ${input.requesterName}`,
+      composeEmail(input.requesterName, input.location, event),
+      buildSosEmailHtml({
+        requesterName: input.requesterName,
+        location: input.location,
+        event,
+        isEnded: false,
+      }),
+    );
   }
 
   async sendEnd(input: Parameters<SosEmailSender['sendEnd']>[0]): Promise<void> {
-    await this.send(input.to, `RideGuard SOS ended - ${input.requesterName}`, composeEmail(input.requesterName, input.location, `SOS ended at ${input.endedAt}.`));
+    const event = `SOS ended at ${input.endedAt}.`;
+    await this.send(
+      input.to,
+      `RideGuard SOS ended - ${input.requesterName}`,
+      composeEmail(input.requesterName, input.location, event),
+      buildSosEmailHtml({
+        requesterName: input.requesterName,
+        location: input.location,
+        event,
+        isEnded: true,
+      }),
+    );
   }
 
-  private async send(to: string, subject: string, text: string): Promise<void> {
+  private async send(to: string, subject: string, text: string, html: string): Promise<void> {
     if (!this.transporter) throw new Error('SOS email delivery is not configured');
     await this.transporter.sendMail({
       from: this.config.get<string>('SMTP_FROM') ?? '"RideGuard" <noreply@rideguard.ph>',
       to,
       subject,
       text,
+      html,
+      attachments: getRideGuardLogoAttachments(),
     });
   }
 }
