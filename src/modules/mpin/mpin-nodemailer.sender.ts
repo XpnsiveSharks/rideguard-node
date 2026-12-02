@@ -3,6 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import type { Transporter } from 'nodemailer';
 import type { MpinEmailSender } from './mpin.service';
 import { MPIN_NODEMAILER_TRANSPORTER } from './mpin-nodemailer.provider';
+import {
+  buildMpinLinkEmailHtml,
+  buildVerificationCodeEmailHtml,
+  getRideGuardLogoAttachments,
+} from '@/infra/mail/email-templates';
 
 @Injectable()
 export class NodemailerMpinEmailSender implements MpinEmailSender {
@@ -21,8 +26,9 @@ export class NodemailerMpinEmailSender implements MpinEmailSender {
       from: this.from,
       to,
       subject: `Your RideGuard MPIN ${label} Code`,
-      text: `Your RideGuard MPIN verification code is ${code}. Valid for 10 minutes.`,
-      html: `<p>Your RideGuard MPIN verification code is <strong>${code}</strong>. Valid for 10 minutes.</p>`,
+      text: `Your RideGuard MPIN verification code is ${code}. This code will expire in 10 minutes and can only be used once. Never share this code with anyone.`,
+      html: buildVerificationCodeEmailHtml(code, `MPIN ${label} Verification Code`),
+      attachments: getRideGuardLogoAttachments(),
     });
   }
 
@@ -33,10 +39,8 @@ export class NodemailerMpinEmailSender implements MpinEmailSender {
       to,
       subject: `RideGuard MPIN ${label} Link`,
       text: `Click the link below to verify and update your RideGuard MPIN:\n\n${link}\n\nThis link expires in 15 minutes.`,
-      html:
-        `<p>Click the link below to verify and update your RideGuard MPIN:</p>` +
-        `<p><a href="${link}">Verify MPIN</a></p>` +
-        `<p>This link expires in 15 minutes.</p>`,
+      html: buildMpinLinkEmailHtml(link, purpose),
+      attachments: getRideGuardLogoAttachments(),
     });
   }
 }

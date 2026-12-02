@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '@/config/env.validation';
 import { MAIL_TRANSPORTER_FACTORY } from './mail.constants';
 import type { MailTransporterFactory } from './mail.provider';
+import {
+  buildVerificationCodeEmailHtml,
+  getRideGuardLogoAttachments,
+} from './email-templates';
 
 @Injectable()
 export class MailService {
@@ -23,10 +27,9 @@ export class MailService {
       from: this.from,
       to,
       subject: 'Your RideGuard verification code',
-      text: `Your RideGuard verification code is ${code}. It expires in 10 minutes.`,
-      html:
-        `<p>Your RideGuard verification code is <strong>${code}</strong>.</p>` +
-        `<p>It expires in 10 minutes.</p>`,
+      text: `Your RideGuard verification code is ${code}. This code will expire in 10 minutes and can only be used once. Never share this code with anyone.`,
+      html: buildVerificationCodeEmailHtml(code),
+      attachments: getRideGuardLogoAttachments(),
     });
   }
 }
