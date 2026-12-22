@@ -87,13 +87,18 @@ Choose the verdict using the following rules:
 
 These verdicts describe review readiness; they neither prohibit running test commands nor override tests, CI or deployment checks.
 
-Include:
+### Standard response format
 
-- **Scope and verdict:** Ready to test, Fix before testing, or Needs a decision. Identify the reviewed branch/commit and whether local or untracked changes are included so the review is not mistaken for evidence about a later revision. A readiness verdict is not proof that tests or deployment passed.
-- **Findings:** severity, clickable file/line, concrete trigger and impact, and a short suggested fix. If none, say no confirmed findings.
-- **Firestore cost:** a compact reads/writes table when a route is new or a cost issue exists; include assumptions and fan-out.
-- **Accepted decisions:** relevant choices the user already made; do not re-report accepted tradeoffs as unresolved defects.
-- **Validation and test targets:** checks run, checks not run, and the important scenarios still worth testing. Omit empty sections.
+Write for a reader deciding what to do next. Use plain language, short paragraphs and light emoji use alongside text labels; never use an emoji alone to convey severity or status. Use bold labels to separate the following parts, omitting empty optional parts:
+
+1. **Verdict and purpose:** Lead with **✅ Ready to test**, **🛠️ Fix before testing**, or **❓ Needs a decision**, using the rules above. State whether blocking findings exist and briefly explain what the reviewed ticket/change is for. Identify the branch/commit and included local or untracked changes.
+2. **🔎 Findings:** List confirmed findings in descending severity, with **High**, **Medium** or **Low** written explicitly. For each, explain the concrete trigger, what goes wrong and why it matters; include a clickable file/line and a **Recommended action**. Say “No confirmed findings” when appropriate. Keep **📚 Info** documentation/style improvements separate and clearly advisory.
+3. **💾 Firestore cost:** Include a compact estimated reads/writes table when a route is new or a cost issue exists. State assumptions, retries, guard overhead and fan-out where relevant; do not present estimates as measured billing.
+4. **🤝 Accepted decisions:** Preserve relevant accepted tradeoffs, including severity, impact and the user's acceptance reason. Do not present them as unresolved defects.
+5. **🧪 What was verified:** List actual checks and results, material checks not run, and whether files were changed during review. Distinguish focused tests from the full suite, build, live integration and deployment evidence.
+6. **➡️ Suggested next steps:** Give a short numbered sequence of concrete actions and their purpose. Distinguish required fixes from optional improvements; low/info items must not become blockers. Include relevant test targets and any remaining verification before handoff. Suggested fixes remain recommendations, not authorization to edit.
+
+Keep the report proportional to the change. When using **Ready to test**, explain briefly that this is a review verdict and does not mean deployment checks are complete.
 
 Deliver review results in chat only. Do not automatically create report files or append findings to tickets. Updating a ticket's delivery status is a separate workflow responsibility, not an automatic review side effect.
 
