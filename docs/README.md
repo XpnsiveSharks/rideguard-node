@@ -24,7 +24,7 @@ Start with the guide for the area being changed. Repository rules live in
 | Cameras, devices and hardware presence | [Device routes](v1-device-routes.md), [Button presence](BUTTON_PRESENCE.md) |
 | Alerts and notifications | [Alert/notification routes](v1-alert-notification-routes.md), [Inference deduplication and cooldown](inference-alert-deduplication.md) |
 | Authority alert listing | [Authority listing](authority-incident-listing.md) |
-| Settings and auto-archive | [Settings routes](v1-settings-routes.md), [Auto-archive](auto-archive.md) |
+| Settings and auto-archive | [Settings routes](v1-settings-routes.md), [Auto-archive](auto-archive.md), [Alert location settings](alert-location-settings.md) |
 | Emergency contacts | [Contacts API](api-emergency-contacts.md) |
 | SOS activation and delivery | [SOS routes](v1-sos-routes.md), [Delivery worker](sos-delivery-worker.md), [Email delivery](sos-email-delivery.md) |
 

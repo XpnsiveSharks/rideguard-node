@@ -85,13 +85,102 @@ Returns `200` with `{ "email" }` in `data`.
 
 ## POST /v1/auth/login
 
-### Contextual Unverified Response
-If credentials match but the user's email is unverified, returns HTTP `403 Forbidden` with `{ code: "ACCOUNT_UNVERIFIED", email, uid, emailVerified: false }`.
+Public credential verification. With another `API_VERSION`, replace `/v1` with
+that version's prefix. No bearer token is required.
 
-Accepts `{ "identifier": "jane.driver", "password": "Password1" }`. The
-identifier can be a username or email. Success returns `200` with the Firebase
-`uid` and email in `data`. Wrong credentials always return the same `401`
-message.
+| Field | Required | Behavior |
+| --- | --- | --- |
+| `identifier` | Yes, string | Trimmed and lowercased. Contains `@`: used as an email; otherwise resolved through an existing username mapping. |
+| `password` | Yes, string | Forwarded to Firebase exactly, including whitespace, case and Unicode characters. Login adds no registration password-strength rules. |
+
+```json
+{
+  "identifier": "jane.driver",
+  "password": "Password1"
+}
+```
+
+Email login supports Gmail and non-Gmail addresses, including existing Google
+accounts with a password already linked through Firebase. Username login works
+only when a mapping already exists; login does not create one. Gmail-only
+validation on registration and Forgot password does not restrict email login,
+and successful non-Gmail login does not imply this API supports non-Gmail recovery.
+
+The current application validation pipe forbids extra fields and rejects missing,
+null and array values with HTTP `400`. Its implicit conversion can turn numbers,
+booleans and objects into strings before DTO validation. Clients should send JSON
+strings; do not assume all non-string JSON values return `400`. Empty strings
+have no DTO length restriction and still go through username/credential checks.
+These are existing compatibility behaviors, not new validation rules.
+
+Successful Firebase credential verification followed by a verified Admin user
+record returns HTTP `200`:
+
+```json
+{
+  "success": true,
+  "message": "Request completed successfully",
+  "data": {
+    "uid": "original-firebase-uid",
+    "email": "jane@example.org"
+  },
+  "timestamp": "2026-12-22T00:00:00.000Z"
+}
+```
+
+`data.uid` and `data.email` come from Firebase's successful credential result.
+A Google account with a linked password keeps its original UID. Login does not
+register users or create/reset profiles, onboarding, MPIN configuration, devices
+or alerts. Existing UID-based records remain associated with the same account.
+Email login has no Firestore access; username login reads its existing mapping.
+
+The response contains no Firebase ID token or refresh token and does not establish
+the mobile Firebase session. Mobile signs into Firebase separately. Public login
+skips the authenticated lifecycle guard: it is not the protected setup preflight
+and does not itself reject scheduled deletion. Protected requests retain their
+own bearer-token, verified-email and lifecycle checks; use `/auth/me` for the
+existing authenticated preflight.
+
+| Status | Response and boundary |
+| --- | --- |
+| `400` | `message: "Validation failed"`, with `fields` identifying invalid or extra fields; credential verification has not run. |
+| `401` | `message: "Invalid username/email or password."` for unresolved usernames, rejected credentials or incomplete credential results. Provider-specific credential errors are hidden. |
+| `403` | After credentials succeed, an unverified Admin user record returns the contextual details below. |
+| `429` | `message: "Too many requests, please try again later."`, with `Retry-After`; the throttler rejects before calling Firebase. |
+
+Representative HTTP `403` body:
+
+```json
+{
+  "success": false,
+  "message": "Account email is not verified.",
+  "statusCode": 403,
+  "timestamp": "2026-12-22T00:00:00.000Z",
+  "code": "ACCOUNT_UNVERIFIED",
+  "email": "jane@example.org",
+  "uid": "original-firebase-uid",
+  "emailVerified": false
+}
+```
+
+HTTP exceptions use `{ success: false, message, statusCode, timestamp, ...details }`.
+Transport failures and other non-HTTP upstream exceptions use Nest's default
+handling; this guide does not promise the same envelope for every provider outage.
+
+Login overrides the global named `default` throttle to **10 requests per client
+IP per 60,000 ms**, including rejected credentials and malformed requests. It is
+a per-handler bucket, not an account limit or a cumulative limit across every
+route. The global fallback (`THROTTLE_LIMIT`, default 100; `THROTTLE_TTL`, default
+60,000 ms) applies to routes without overrides. `@Public()` skips authentication,
+not throttling. The current storage is in process; these limits are not a shared
+distributed quota. See [Throttler](throttler.md); deployed environment, proxy/IP
+behavior and any gateway limits require separate verification.
+
+Do not log passwords, provider credentials or Firebase session tokens. Regression
+coverage uses synthetic pre-linked fixtures in
+[the login HTTP suite](../src/modules/auth/auth-login.http.spec.ts); it does not
+establish live-project provider linking or mobile interoperability. See
+[B01 evidence and M03 handoff](../../RideGuard-Documentations/tickets/google-account-add-password/backend/01-verify-linked-account-login.md).
 
 ## POST /v1/auth/forgot-password
 
