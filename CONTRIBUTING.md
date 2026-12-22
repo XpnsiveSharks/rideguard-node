@@ -13,8 +13,8 @@ AI assistants must also follow [AGENTS.md](AGENTS.md).
 ## Getting started
 
 ```bash
-yarn install
-yarn dev           # watch mode on http://localhost:3000
+npm ci
+npm run dev       # watch mode; PORT is configured in .env
 ```
 
 Every feature lives under `src/modules/<feature>/`. Keep controllers thin —
@@ -26,7 +26,7 @@ service.
 Don't hand-create the three files. Use the generator:
 
 ```bash
-yarn gen:module rides
+npm run gen:module -- rides
 ```
 
 That runs the Nest CLI three times behind the scenes and produces:
@@ -55,7 +55,7 @@ export class RidesModule {}
 Use kebab-case for multi-word features:
 
 ```bash
-yarn gen:module ride-history     # → src/modules/ride-history/ride-history.module.ts
+npm run gen:module -- ride-history
 ```
 
 The name is used verbatim for the folder and filenames, so `ride_history`
@@ -73,11 +73,13 @@ consistent.
 
 ## Before opening a PR
 
-- [ ] `yarn lint` passes
-- [ ] `yarn test` passes
 - [ ] [Deployment checklist](docs/deployment-checklist.md) completed, including the production build
+- [ ] Changed code follows existing formatting and organization; avoid broad auto-fixing `npm run lint` / `npm run format` runs
 - [ ] No stray `console.log` or commented-out code
 - [ ] PR targets `development` and describes what changed and how to test it
+
+For agent-assisted work, follow the [agent workflow](docs/agent-workflow.md).
+Use the [documentation index](docs/README.md) to find the relevant feature guide.
 
 ## Suggested VScode extensions
 

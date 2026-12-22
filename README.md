@@ -1,4 +1,4 @@
-# RIDEGUARD BACKEND
+# RideGuard Backend
 
 NestJS backend for RideGuard.
 
@@ -7,21 +7,32 @@ AI assistants must also follow [AGENTS.md](AGENTS.md).
 
 ## Quick start
 
-```bash
-yarn install
-yarn dev
+Use Node.js 22.x. Configure local credentials using the
+[environment guide](docs/environment.md), then run:
+
+```sh
+npm ci
+npm run dev
 ```
 
-## Docs
+In PowerShell, use `npm.cmd` if script policy blocks `npm`.
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) - setup, project structure, and how to
-  scaffold a feature module with `yarn gen:module`.
-- [Environment variables](docs/environment.md) - `.env` setup, validation, and
-  adding new variables.
-- [Code organization](docs/code-organization.md) - which folder code belongs in,
-  and when to split something into its own file.
-- [Ably](docs/ably.md) - the shared realtime client, its API key, and the
-  connectivity check.
-- [Response messages](docs/response-message.md) - how to customize successful
-  response messages with `@ResponseMessage()`.
-- [V1 routes](docs/v1-auth-profile-routes.md) - route documentation
+## Working with an agent
+
+Give the agent a ticket or concrete outcome and acceptance criteria. Follow the
+[agent workflow](docs/agent-workflow.md) for context, implementation, review,
+verification and handoff.
+
+- **Implement:** “Implement ticket 1; follow its spec and acceptance criteria.”
+- **Review:** “Run pre-test-review on this feature.” The
+  [review skill](.agents/skills/pre-test-review/SKILL.md) reports findings.
+- **Verify:** follow the [deployment checklist](docs/deployment-checklist.md).
+  A review verdict alone does not establish that tests or CI passed.
+
+## Documentation
+
+- [Documentation index](docs/README.md) - choose guides by the area being changed.
+- [Contributing](CONTRIBUTING.md) - setup, module generation and PR conventions.
+- [Agent instructions](AGENTS.md) - repository rules and available skills.
+
+Keep this README under 200 lines; put detailed guidance in the linked documents.
