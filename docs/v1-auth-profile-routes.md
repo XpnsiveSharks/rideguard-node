@@ -184,12 +184,84 @@ establish live-project provider linking or mobile interoperability. See
 
 ## POST /v1/auth/forgot-password
 
-Accepts `{ "email": "jane@gmail.com" }` and returns `200` with the same generic
-message whether the account exists or not. It is rate-limited by IP and email.
+Public; no bearer token is required or verified. With another `API_VERSION`,
+replace `/v1` with that version's prefix. Send only:
 
-Firebase sends the password-reset link. The client or Firebase-hosted handler
-applies that link and sets the new password. RideGuard has no reset OTP or
-password-reset action-code endpoint.
+```json
+{ "email": "jane@gmail.com" }
+```
+
+`email` must pass email validation and use `@gmail.com` (case-insensitive).
+Malformed addresses, other domains (including `googlemail.com`), surrounding
+whitespace, missing/null/array values and extra request fields return HTTP `400`
+before Firebase is called. The service trims and lowercases accepted emails;
+HTTP validation happens before that normalization and does not trim input.
+Clients should send a JSON string containing a valid address.
+
+This Gmail-only restriction also applies to an existing Google account with a
+linked password. Non-Gmail email login can succeed while this recovery endpoint
+rejects that same address. Mobile must not advertise this API as recovery for
+every Google account. Registration and recovery domains are unchanged.
+
+The service calls Firebase Auth REST `accounts:sendOobCode` with
+`{ requestType: "PASSWORD_RESET", email: normalizedEmail }`. It does not look up
+an account through the Admin SDK, access Firestore, send a RideGuard verification
+code or create a registration/profile. Accepted provider responses and rejected
+responses carrying `EMAIL_NOT_FOUND` both return HTTP `200`:
+
+```json
+{
+  "success": true,
+  "message": "Request completed successfully",
+  "data": {
+    "message": "If an account exists, a password reset email has been sent."
+  },
+  "timestamp": "2026-12-23T00:00:00.000Z"
+}
+```
+
+The generic reset message is **inside `data.message`**. This response neither
+confirms account existence nor proves inbox delivery. An accepted provider
+response still succeeds if its response body cannot be parsed as JSON.
+
+| Status | Actual response and boundary |
+| --- | --- |
+| `400` | `{ success: false, message: "Validation failed", statusCode: 400, timestamp, fields: { email: "..." } }`; an extra field is identified by its own name in `fields`. No provider request is made. |
+| `429` | Email limit: `{ success: false, message: "Too many password reset requests. Try again later.", statusCode: 429, timestamp }`. |
+| `429` | IP limit: `{ success: false, message: "Too many requests, please try again later.", statusCode: 429, timestamp }`, with `Retry-After`. Rejected before provider access. |
+| `500` | Other non-success Firebase responses, malformed non-success bodies and transport errors use Nest's default `{ statusCode: 500, message: "Internal server error" }`. They do not use the HTTP-exception envelope and do not return provider details. |
+
+The service allows **three attempts per normalized email in a rolling 60,000 ms
+window**. Case variants share the same bucket; different addresses have separate
+buckets. Attempts exactly 60,000 ms old no longer count. Provider failures and
+`EMAIL_NOT_FOUND` count as attempts. Validation failures do not reach this service
+limiter. Its map belongs to the running service instance: a restart clears it,
+and multiple backend instances do not share it.
+
+The controller overrides the global named `default` throttle to **five requests
+per client IP per handler per 60,000 ms**. Malformed requests count toward this
+bucket. It replaces that handler's global fallback rather than adding another
+cumulative bucket. Routes without overrides retain `THROTTLE_LIMIT` (default
+100) and `THROTTLE_TTL` (default 60,000 ms). Throttler storage is also in process.
+See [Throttler](throttler.md); deployed values, proxy/IP behavior and any gateway
+limits need separate validation.
+
+Firebase sends the reset link. The client or Firebase-hosted handler applies
+that link and sets the new password. RideGuard has no reset OTP or password-reset
+action-code endpoint. A timeout or HTTP `500` does not establish whether Firebase
+accepted an email before the failure; mobile should retain generic messaging and
+respect throttling when offering another attempt.
+
+The [recovery HTTP suite](../src/modules/auth/auth-password-recovery.http.spec.ts)
+exercises the actual controller, service, guards, validation, envelope and failure
+handling against synthetic provider responses. It does not establish real email
+delivery, reset-link handling or Google provider retention. For M03, use an
+explicitly authorized configured-project test account to verify inbox delivery,
+the Firebase reset handler, old/new password sign-in with the original UID, and
+continued Google sign-in. Record only redacted outcomes and environment/limit
+values; never record passwords, reset links, action codes or Firebase tokens.
+Do not send production reset emails as incidental validation. See
+[B04 evidence and M03 handoff](../../RideGuard-Documentations/tickets/google-account-add-password/backend/04-verify-password-recovery.md).
 
 ## POST /v1/auth/change-password/request
 
