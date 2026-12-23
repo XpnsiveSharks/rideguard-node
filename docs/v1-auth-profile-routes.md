@@ -314,15 +314,28 @@ Clients must sign in again with the new password to obtain fresh credentials.
 
 ## GET /v1/auth/me
 
-Returns user identity fields from the verified Firebase ID token.
+Authenticated preflight for the current account, including before mobile Add
+password setup. With another `API_VERSION`, replace `/v1` with its version prefix.
+The real authentication guard verifies the Firebase bearer token, requires a
+truthy `email_verified` claim and checks `profiles/{token.uid}` for scheduled
+deletion. It does not require a password sign-in provider: accepted Google and
+password sign-ins for a linked account return the same original Firebase UID.
 
 ### Request
 
-No request body.
+Send `Authorization: Bearer <firebase-id-token>`. No request body or identity
+parameters are required. The handler has no body/query DTO; supplied UID/email
+fields in a body, query or custom header do not select another account and are
+ignored. They are not validated as a preflight request contract.
 
 ### Success Response
 
-Message: `User profile retrieved successfully`
+HTTP `200`. Message: `User profile retrieved successfully`. The fields below come
+from verified token claims, not the profile document or an Admin user lookup.
+`emailVerified` maps `email_verified`; `name` and `picture` are omitted when their
+claims are absent. Firebase provider metadata and other claims are not returned.
+The profile lookup only checks lifecycle state; an absent profile is accepted
+without creating one. Preflight performs no account writes and issues no session.
 
 ```json
 {
@@ -341,10 +354,42 @@ Message: `User profile retrieved successfully`
 
 ### Errors
 
-| Status | Reason                                      |
-| ------ | ------------------------------------------- |
-| `401`  | Missing or invalid Firebase bearer token.   |
-| `429`  | Request exceeded the global throttle limit. |
+| Status | Message and boundary |
+| --- | --- |
+| `401` | `Missing bearer token` for an absent header or a header without the case-sensitive `Bearer ` prefix. |
+| `401` | `Invalid token` when Firebase token verification rejects; SDK error details are hidden. |
+| `401` | `Email verification required` for an absent or false `email_verified` claim; no lifecycle read occurs. |
+| `403` | `Account is scheduled for deletion` when the profile has a recognized deletion date; both future and past dates block access. |
+| `429` | `Too many requests, please try again later.` with `Retry-After`. |
+
+These HTTP errors use `{ success: false, message, statusCode, timestamp }`.
+Unexpected persistence failures retain existing server-error handling; they do
+not count as a successful preflight.
+
+There is no route throttle override. The global IP limit comes from
+`THROTTLE_LIMIT` and `THROTTLE_TTL` (defaults: 100 requests per 60,000 ms).
+Authentication failures also consume that route's bucket. Switching tokens or
+sign-in providers does not reset it. Verify deployed values and proxy/IP behavior
+before relying on those defaults.
+
+### Token and lifecycle limits
+
+The guard calls `AuthService.verifyToken(token)`, which delegates to
+`Firebase Admin Auth.verifyIdToken(token, false)`. The normal SDK token checks
+still apply, but this call does not request the additional user lookup for
+revocation or disabled-user checks. The handler also does not fetch a current
+Admin user record. Do not promise immediate rejection of an already issued ID
+token after refresh-token revocation, disabling or deleting its Firebase user.
+If the SDK rejects any token, including a disabled/deleted-user or revoked-token
+error where supported, the guard returns the same generic `401 Invalid token`.
+An accepted token still undergoes the separate scheduled-deletion profile check.
+Firebase emulator behavior may differ; fixtures do not establish live behavior.
+
+Preflight is a point-in-time check. It reads lifecycle state on each request and
+is not atomic with a later Firebase credential-linking call. Node guards do not
+authorize or enforce direct Firebase SDK mutations, and successful preflight
+introduces no server-enforced Google reauthentication requirement. Mobile remains
+responsible for its linking flow and handling account changes after preflight.
 
 ## GET /v1/auth/is-old-user
 
