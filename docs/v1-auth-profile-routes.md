@@ -262,8 +262,8 @@ Execution order:
    - Attempts must not exceed `VERIFICATION_CODE_MAX_ATTEMPTS` (5). If exceeded, deletes doc and returns `429 Too many verification attempts. Request a new code.`.
    - On hash mismatch, increments attempt counter (or invalidates and returns `429` if limit reached).
 4. Updates password via Firebase Admin SDK `updateUser({ password: newPassword })`.
-5. Revokes all refresh tokens via `revokeRefreshTokens(uid)` so other active sessions are invalidated.
-6. Marks code as consumed and deletes the verification code document.
+5. Revokes refresh tokens via `revokeRefreshTokens(uid)`. Previously issued ID tokens are not guaranteed to stop working immediately; the normal guard uses `checkRevoked=false`.
+6. Tries to mark the code consumed, then tries to delete it. Each cleanup failure is swallowed independently.
 
 ### Request Body
 
@@ -311,6 +311,68 @@ Admin SDK password-rule violations are left unwrapped (same as register).
 
 After a successful change, previously issued refresh tokens no longer work.
 Clients must sign in again with the new password to obtain fresh credentials.
+
+### Mobile M04: request, confirm and recovery boundaries
+
+Both endpoints return HTTP `200` with the success envelopes above; neither
+returns a challenge ID, expiry or resend timing fields. Resend uses the request
+endpoint again with `currentPassword`. The configured values are
+`VERIFICATION_CODE_TTL_MINUTES` (default 10),
+`VERIFICATION_RESEND_COOLDOWN_SECONDS` (default 60) and
+`VERIFICATION_CODE_MAX_ATTEMPTS` (default 5). Verify deployment values separately.
+Current-password verification occurs before the resend cooldown check.
+
+Both routes use the token UID, fetch that user's Admin email and require the
+password-verification result's UID to match. They retain the verified-email and
+scheduled-deletion guards (`401` and `403` respectively). They do not offer a
+first-password setup path for a Google-only account. Password strings are
+forwarded unchanged, including whitespace and Unicode. The new-password DTO
+shares registration's minimum eight characters, ASCII-letter and digit rules.
+The code must be exactly six ASCII digits. Application implicit conversions
+still apply; clients should send strings. Extra fields, including a UID or a
+password-confirmation field, are rejected by validation.
+
+Each route has a separate IP throttle bucket of five requests per 60,000 ms,
+including failures. This overrides the named global fallback rather than adding
+a second cumulative global bucket. Exhaustion returns HTTP `429` with
+`Retry-After`. See [Throttler](throttler.md) for configuration; current storage is
+in process and proxy/IP behavior requires deployed validation.
+
+The code is read only from the authenticated UID's document. Wrong purpose,
+missing or already-consumed codes return `400 Invalid verification code.`.
+Expiry deletes the code best effort and returns `400 Verification code has
+expired.`. Wrong codes increment attempts; reaching the configured limit deletes
+the code best effort and returns `429 Too many verification attempts. Request a
+new code.`. A code from another UID cannot authorize this account.
+
+These operations are sequential, not one transaction. The current implementation
+does not claim atomic single-use enforcement for concurrent confirms or resends.
+Normal successful cleanup prevents sequential reuse. Failure outcomes:
+
+| Boundary | Existing outcome and client implication |
+| --- | --- |
+| Email dispatch fails | A new code record can exist with `lastSentAt=null`; request fails and no password changes. Do not infer delivery from the stored record. |
+| Password update rejects | Revocation and code cleanup are not reached. No success is returned; a provider/transport failure alone is not proof that a remote mutation never happened. |
+| Revocation rejects after update succeeds | Request can return `500` after the password changed; code cleanup is not reached. Old-password retry fails credential verification. |
+| Consumption write fails, deletion succeeds | Success is returned and the code is gone. |
+| Deletion fails, consumption succeeds | Success is returned; retained consumed code is rejected. |
+| Both cleanup operations fail | Success is returned but an unconsumed code may remain until expiry or replacement; do not claim guaranteed single-use cleanup. |
+| Response is lost | The client cannot tell which steps completed. Do not blindly repeat the mutation or assume the old password still works. |
+
+After an uncertain result, re-establish Firebase sign-in using the intended new
+password, then confirm backend access with `/auth/me`. If authentication cannot
+be restored, offer an explicit sign-in/recovery route rather than automatically
+replaying confirmation. Google sign-in remains an option for an already linked
+account. Backend Forgot password currently supports Gmail only. A successful
+password update only changes `password` for that UID; no provider unlink or
+profile/onboarding reset is performed. Real Google sign-in/provider retention
+must still be checked against the configured Firebase project in M03.
+
+HTTP exceptions retain `{ success: false, message, statusCode, timestamp,
+...details }`; validation adds `fields`. Non-HTTP provider/persistence failures
+use existing Nest server-error handling, not a guaranteed custom envelope. Never
+log passwords, codes or tokens. Fixture-based journey and failure coverage lives
+in [the password-change HTTP suite](../src/modules/auth/auth-password-change.http.spec.ts).
 
 ## GET /v1/auth/me
 
